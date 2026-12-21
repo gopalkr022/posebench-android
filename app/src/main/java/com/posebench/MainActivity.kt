@@ -38,7 +38,8 @@ class MainActivity : AppCompatActivity() {
     private val cameraActive = AtomicBoolean(false)
 
     private var currentSpec = PoseModelSpec.RTMPOSE_S_GPU
-    private var useHardwareAccel = true
+    private var liteRtBackend = LiteRtBackend.GPU_FP32
+    private var useOrtNnapi = false
     private var useFrontCamera = true
     @Volatile
     private var engine: PoseEngine? = null
@@ -109,7 +110,6 @@ class MainActivity : AppCompatActivity() {
                     if (chosen != currentSpec) {
                         stopAllStreams()
                         currentSpec = chosen
-                        useHardwareAccel = true
                         refreshModelButtons()
                         tryAutoLoadIfCached()
                     }
@@ -128,10 +128,15 @@ class MainActivity : AppCompatActivity() {
         btnDownload = makeButton("Download Model", Color.rgb(37, 99, 235)).apply {
             setOnClickListener { downloadAndLoadCurrentModel() }
         }
-        btnAccel = makeButton("Backend: GPU", Color.rgb(55, 65, 81)).apply {
+        btnAccel = makeButton("LiteRT: GPU FP32", Color.rgb(55, 65, 81)).apply {
             setOnClickListener {
                 stopAllStreams()
-                useHardwareAccel = !useHardwareAccel
+                if (currentSpec.isLiteRt) {
+                    val all = LiteRtBackend.entries
+                    liteRtBackend = all[(liteRtBackend.ordinal + 1) % all.size]
+                } else {
+                    useOrtNnapi = !useOrtNnapi
+                }
                 refreshModelButtons()
                 tryAutoLoadIfCached()
             }
@@ -236,9 +241,9 @@ class MainActivity : AppCompatActivity() {
         btnDownload.text = if (exists) "Reload (${currentSpec.approxSizeMb} MB cached)"
         else "Download (${currentSpec.approxSizeMb} MB)"
         btnAccel.text = if (currentSpec.isLiteRt) {
-            if (useHardwareAccel) "LiteRT: GPU" else "LiteRT: CPU"
+            liteRtBackend.shortLabel
         } else {
-            if (useHardwareAccel) "ORT: NNAPI" else "ORT: CPU 4T"
+            if (useOrtNnapi) "ORT: NNAPI" else "ORT: CPU 4T"
         }
     }
 
@@ -301,17 +306,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadModelFromFile(file: File) {
         val spec = currentSpec
-        val accel = useHardwareAccel
-        setStatus("Compiling ${spec.fileName} on ${if (spec.isLiteRt) (if (accel) "GPU" else "CPU") else (if (accel) "NNAPI" else "CPU")}...")
+        val ltBackend = liteRtBackend
+        val ortNnapi = useOrtNnapi
+        val label = if (spec.isLiteRt) ltBackend.shortLabel else (if (ortNnapi) "ORT NNAPI" else "ORT CPU 4T")
+        setStatus("Compiling ${spec.fileName} on $label...")
         worker.execute {
             try {
                 engine?.close()
                 engine = null
                 val t0 = System.nanoTime()
                 val created: PoseEngine = if (spec.isLiteRt) {
-                    RtmwEngine(file, kpts = spec.numKeypoints, useGpu = accel)
+                    RtmwEngine(file, kpts = spec.numKeypoints, backend = ltBackend)
                 } else {
-                    InstantHmrEngine(file, useNnapi = accel)
+                    InstantHmrEngine(file, useNnapi = ortNnapi)
                 }
                 val loadMs = (System.nanoTime() - t0) / 1_000_000
                 engine = created

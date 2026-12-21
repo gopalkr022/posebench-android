@@ -28,26 +28,51 @@ interface PoseEngine : Closeable {
     fun infer(crop: Bitmap): PoseResult
 }
 
+enum class LiteRtBackend(val shortLabel: String, val hudLabel: String) {
+    GPU_FP32("LiteRT: GPU FP32", "LiteRT GPU (FP32)"),
+    GPU_FP16_ACC32("LiteRT: GPU FP16+A32", "LiteRT GPU (FP16+A32)"),
+    GPU_FP16("LiteRT: GPU FP16", "LiteRT GPU (FP16)"),
+    CPU_4T("LiteRT: CPU 4T", "LiteRT CPU (4T)")
+}
+
 /**
  * RTMPose-s (17 COCO body keypoints) & RTMW-m Whole-Body (133 COCO-WholeBody keypoints)
- * on LiteRT CompiledModel GPU/CPU.
+ * on LiteRT CompiledModel GPU (FP32 / FP16+A32 / FP16) or CPU (4T).
  * Input: [1, 3, 256, 192] NCHW, ImageNet 0-255 normalized.
  * Output: simcc_x [1, K, 384], simcc_y [1, K, 512].
  */
-class RtmwEngine(modelFile: File, private val kpts: Int, useGpu: Boolean) : PoseEngine {
+class RtmwEngine(modelFile: File, private val kpts: Int, backend: LiteRtBackend) : PoseEngine {
     override val inputW = 192
     override val inputH = 256
     private val split = 2
     private val mean = floatArrayOf(123.675f, 116.28f, 103.53f)
     private val std = floatArrayOf(58.395f, 57.12f, 57.375f)
 
-    override val backendLabel: String
+    override val backendLabel: String = backend.hudLabel
     private val model: CompiledModel
 
     init {
-        val accel = if (useGpu) Accelerator.GPU else Accelerator.CPU
-        model = CompiledModel.create(modelFile.absolutePath, CompiledModel.Options(accel), null)
-        backendLabel = if (useGpu) "LiteRT GPU (CompiledModel)" else "LiteRT CPU"
+        val options = when (backend) {
+            LiteRtBackend.GPU_FP32 -> CompiledModel.Options(Accelerator.GPU).apply {
+                gpuOptions = CompiledModel.GpuOptions(
+                    precision = CompiledModel.GpuOptions.Precision.FP32
+                )
+            }
+            LiteRtBackend.GPU_FP16_ACC32 -> CompiledModel.Options(Accelerator.GPU).apply {
+                gpuOptions = CompiledModel.GpuOptions(
+                    precision = CompiledModel.GpuOptions.Precision.FP16_WITH_FP32_ACCUM
+                )
+            }
+            LiteRtBackend.GPU_FP16 -> CompiledModel.Options(Accelerator.GPU).apply {
+                gpuOptions = CompiledModel.GpuOptions(
+                    precision = CompiledModel.GpuOptions.Precision.FP16
+                )
+            }
+            LiteRtBackend.CPU_4T -> CompiledModel.Options(Accelerator.CPU).apply {
+                cpuOptions = CompiledModel.CpuOptions(numThreads = 4)
+            }
+        }
+        model = CompiledModel.create(modelFile.absolutePath, options, null)
     }
 
     private val inBuf = model.createInputBuffers()

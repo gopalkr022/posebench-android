@@ -11,8 +11,8 @@ android {
         applicationId = "com.posebench.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.0.3"
         ndk {
             abiFilters += setOf("arm64-v8a")
         }
@@ -51,7 +51,7 @@ kotlin {
 }
 
 dependencies {
-    implementation("com.google.ai.edge.litert:litert:2.1.5")
+    implementation("com.google.ai.edge.litert:litert:2.2.0")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.21.0")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")

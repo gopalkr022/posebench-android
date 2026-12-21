@@ -40,11 +40,11 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.2
-          name: PoseBench Mobile v1.0.2
+          tag_name: v1.0.3
+          name: PoseBench Mobile v1.0.3
           body: |
-            v1.0.2 Update:
-            - Restored SimCC keypoint threshold to `0.35f` (with live `max=` score readout) so all 17/133 keypoints render cleanly.
-            - Cached pre-decoded video frames in memory so switching GPU/CPU or RTMPose-s/RTMW-m is instant with zero re-decode wait.
+            v1.0.3 Update:
+            - Upgraded to LiteRT `2.2.0` with explicit **GPU FP32** (default) and **GPU FP16+FP32-Accum** precision modes to eliminate Adreno 613 FP16 `NaN` overflow while running on GPU!
+            - Added 4-thread CPU option (`LiteRT: CPU 4T`) for side-by-side GPU FP32 vs GPU FP16+A32 vs CPU benchmarking.
           files: posebench-mobile.apk
           make_latest: true
