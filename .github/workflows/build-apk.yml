@@ -40,13 +40,11 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.1
-          name: PoseBench Mobile v1.0.1
+          tag_name: v1.0.2
+          name: PoseBench Mobile v1.0.2
           body: |
-            v1.0.1 Update:
-            - Added **RTMPose-s Fast Body (LiteRT GPU, 11 MB, 17 keypoints)** for high-FPS testing on budget/mid-range GPUs (Adreno 613).
-            - Replaced sample video with a real **head-to-toe full-body dance clip** (arms, hands, legs, feet visible from frame 0).
-            - Pre-decodes 45 video frames in RAM so playback benchmarks **TRUE model FPS** without H.264 seek lag.
-            - Fixed SimCC confidence threshold to prevent ghost skeletons on empty frames.
+            v1.0.2 Update:
+            - Restored SimCC keypoint threshold to `0.35f` (with live `max=` score readout) so all 17/133 keypoints render cleanly.
+            - Cached pre-decoded video frames in memory so switching GPU/CPU or RTMPose-s/RTMW-m is instant with zero re-decode wait.
           files: posebench-mobile.apk
           make_latest: true

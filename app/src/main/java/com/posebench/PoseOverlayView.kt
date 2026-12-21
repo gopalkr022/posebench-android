@@ -94,7 +94,7 @@ class PoseOverlayView(ctx: Context) : View(ctx) {
                 fun py(i: Int) = top + kps[i].y * dh
 
                 if (res.isRtmw133 && kps.size >= 133) {
-                    val th = 1.5f
+                    val th = 0.35f
                     for ((a, b) in cocoBodyEdges) {
                         if (kps[a].score > th && kps[b].score > th) {
                             canvas.drawLine(px(a), py(a), px(b), py(b), bonePaint)
@@ -127,7 +127,7 @@ class PoseOverlayView(ctx: Context) : View(ctx) {
                     }
                 } else if (kps.size == 17) {
                     // RTMPose-s 17 COCO body keypoints
-                    val th = 1.5f
+                    val th = 0.35f
                     for ((a, b) in cocoBodyEdges) {
                         if (kps[a].score > th && kps[b].score > th) {
                             canvas.drawLine(px(a), py(a), px(b), py(b), bonePaint)
@@ -173,8 +173,10 @@ class PoseOverlayView(ctx: Context) : View(ctx) {
                 "Infer: %.1f ms  |  Pre: %.1f ms  |  FPS: %.1f",
                 res.inferMs, res.preprocessMs, if (liveFps > 0f) liveFps else (1000f / maxOf(totalMs, 0.1f))
             )
-            val vis = res.keypoints.count { it.score > if (res.isRtmw133 || res.keypoints.size == 17) 1.5f else 0.28f }
-            val line2 = "${res.backendLabel}  ·  $vis/${res.keypoints.size} kpts  ·  ${res.extraInfo}"
+            val th = if (res.isRtmw133 || res.keypoints.size == 17) 0.35f else 0.28f
+            val vis = res.keypoints.count { it.score > th }
+            val maxSc = res.keypoints.maxOfOrNull { it.score } ?: 0f
+            val line2 = String.format("%s · %d/%d kpts (max=%.2f)", res.backendLabel, vis, res.keypoints.size, maxSc)
             val line3 = "$sourceLabel  ·  ${Build.MODEL} (${Build.HARDWARE})"
             canvas.drawText(line1, 34f, 60f, hudTextPaint)
             canvas.drawText(line2, 34f, 102f, hudSubPaint)

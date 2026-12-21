@@ -57,6 +57,8 @@ class MainActivity : AppCompatActivity() {
 
     private var lastFrameTs = 0L
     private var smoothFps = 0f
+    private var cachedVideoKey: String = ""
+    private val cachedVideoFrames = ArrayList<Bitmap>(48)
 
     private val camPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -439,41 +441,47 @@ class MainActivity : AppCompatActivity() {
 
         worker.execute {
             val retriever = MediaMetadataRetriever()
-            val frames = ArrayList<Bitmap>(48)
             try {
                 val engInit = engine ?: return@execute
-                if (file != null) retriever.setDataSource(file.absolutePath)
-                else if (uri != null) retriever.setDataSource(this, uri)
-                else return@execute
+                val srcId = file?.absolutePath ?: uri?.toString() ?: return@execute
+                val cacheKey = "$srcId|${engInit.inputW}x${engInit.inputH}"
 
-                val durMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                    ?.toLongOrNull() ?: 6_000L
-                val maxSampleMs = minOf(durMs, 6_000L)
-                val numFrames = 45
-                val stepUs = (maxSampleMs * 1000L) / numFrames
-                setStatus("Pre-decoding $numFrames frames from $label for true-FPS test...")
+                if (cachedVideoKey != cacheKey || cachedVideoFrames.isEmpty()) {
+                    cachedVideoFrames.forEach { if (!it.isRecycled) it.recycle() }
+                    cachedVideoFrames.clear()
+                    if (file != null) retriever.setDataSource(file.absolutePath)
+                    else if (uri != null) retriever.setDataSource(this, uri)
 
-                for (i in 0 until numFrames) {
-                    if (!videoRunning.get()) break
-                    val raw = retriever.getFrameAtTime(i * stepUs, MediaMetadataRetriever.OPTION_CLOSEST)
-                    if (raw != null) {
-                        val crop = centerCrop(raw, engInit.inputW, engInit.inputH)
-                        if (crop !== raw) raw.recycle()
-                        frames.add(crop)
+                    val durMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                        ?.toLongOrNull() ?: 6_000L
+                    val maxSampleMs = minOf(durMs, 6_000L)
+                    val numFrames = 45
+                    val stepUs = (maxSampleMs * 1000L) / numFrames
+                    setStatus("Pre-decoding $numFrames frames from $label (cached for fast switching)...")
+
+                    for (i in 0 until numFrames) {
+                        if (!videoRunning.get()) break
+                        val raw = retriever.getFrameAtTime(i * stepUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                        if (raw != null) {
+                            val crop = centerCrop(raw, engInit.inputW, engInit.inputH)
+                            if (crop !== raw) raw.recycle()
+                            cachedVideoFrames.add(crop)
+                        }
                     }
+                    try { retriever.release() } catch (_: Throwable) {}
+                    if (cachedVideoFrames.size == numFrames) cachedVideoKey = cacheKey
                 }
-                try { retriever.release() } catch (_: Throwable) {}
 
-                if (frames.isEmpty()) {
+                if (cachedVideoFrames.isEmpty()) {
                     setStatus("Could not decode frames from $label")
                     return@execute
                 }
 
-                setStatus("Looping ${frames.size} decoded frames at TRUE model FPS...")
+                setStatus("Looping ${cachedVideoFrames.size} cached frames at TRUE model FPS...")
                 var idx = 0
                 while (videoRunning.get()) {
                     val eng = engine ?: break
-                    val crop = frames[idx]
+                    val crop = cachedVideoFrames[idx]
                     val res = eng.infer(crop)
                     val now = System.nanoTime()
                     if (lastFrameTs > 0L) {
@@ -482,13 +490,12 @@ class MainActivity : AppCompatActivity() {
                     }
                     lastFrameTs = now
                     overlayView.update(crop, res, smoothFps, label)
-                    idx = (idx + 1) % frames.size
+                    idx = (idx + 1) % cachedVideoFrames.size
                 }
             } catch (e: Throwable) {
                 setStatus("Video test error: ${e.message}")
             } finally {
                 try { retriever.release() } catch (_: Throwable) {}
-                frames.forEach { if (!it.isRecycled) it.recycle() }
                 runOnUiThread { btnSampleVideo.text = "Sample Video" }
             }
         }
