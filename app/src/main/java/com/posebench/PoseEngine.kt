@@ -29,14 +29,14 @@ interface PoseEngine : Closeable {
 }
 
 /**
- * RTMW-m Whole-Body (133 COCO-WholeBody keypoints) on LiteRT CompiledModel GPU/CPU.
+ * RTMPose-s (17 COCO body keypoints) & RTMW-m Whole-Body (133 COCO-WholeBody keypoints)
+ * on LiteRT CompiledModel GPU/CPU.
  * Input: [1, 3, 256, 192] NCHW, ImageNet 0-255 normalized.
- * Output: simcc_x [1, 133, 384], simcc_y [1, 133, 512].
+ * Output: simcc_x [1, K, 384], simcc_y [1, K, 512].
  */
-class RtmwEngine(modelFile: File, useGpu: Boolean) : PoseEngine {
+class RtmwEngine(modelFile: File, private val kpts: Int, useGpu: Boolean) : PoseEngine {
     override val inputW = 192
     override val inputH = 256
-    private val kpts = 133
     private val split = 2
     private val mean = floatArrayOf(123.675f, 116.28f, 103.53f)
     private val std = floatArrayOf(58.395f, 57.12f, 57.375f)
@@ -101,11 +101,11 @@ class RtmwEngine(modelFile: File, useGpu: Boolean) : PoseEngine {
         if (bm !== crop) bm.recycle()
         return PoseResult(
             keypoints = out,
-            isRtmw133 = true,
+            isRtmw133 = (kpts == 133),
             preprocessMs = (t1 - t0) / 1_000_000f,
             inferMs = (t2 - t1) / 1_000_000f,
             backendLabel = backendLabel,
-            extraInfo = "133 Whole-Body"
+            extraInfo = if (kpts == 133) "133 Whole-Body" else "17 Body (Fast)"
         )
     }
 

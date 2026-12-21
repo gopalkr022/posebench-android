@@ -40,11 +40,13 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: PoseBench Mobile v1.0.0
+          tag_name: v1.0.1
+          name: PoseBench Mobile v1.0.1
           body: |
-            On-device Whole-Body & 3D Pose Benchmark App for Android (arm64-v8a).
-            - In-app downloader for **RTMW-m Whole-Body (LiteRT GPU, 133 keypoints)** and **InstantHMR Nano 3D (ONNX, 70 keypoints + 204 MHR pose params)**.
-            - Live Camera (Front/Back), 1-tap Sample Video, Phone Gallery Video picker, and 50-run p50/mean/FPS benchmark.
+            v1.0.1 Update:
+            - Added **RTMPose-s Fast Body (LiteRT GPU, 11 MB, 17 keypoints)** for high-FPS testing on budget/mid-range GPUs (Adreno 613).
+            - Replaced sample video with a real **head-to-toe full-body dance clip** (arms, hands, legs, feet visible from frame 0).
+            - Pre-decodes 45 video frames in RAM so playback benchmarks **TRUE model FPS** without H.264 seek lag.
+            - Fixed SimCC confidence threshold to prevent ghost skeletons on empty frames.
           files: posebench-mobile.apk
           make_latest: true

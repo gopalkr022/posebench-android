@@ -37,7 +37,7 @@ class MainActivity : AppCompatActivity() {
     private val videoRunning = AtomicBoolean(false)
     private val cameraActive = AtomicBoolean(false)
 
-    private var currentSpec = PoseModelSpec.RTMW_M_GPU
+    private var currentSpec = PoseModelSpec.RTMPOSE_S_GPU
     private var useHardwareAccel = true
     private var useFrontCamera = true
     @Volatile
@@ -307,7 +307,7 @@ class MainActivity : AppCompatActivity() {
                 engine = null
                 val t0 = System.nanoTime()
                 val created: PoseEngine = if (spec.isLiteRt) {
-                    RtmwEngine(file, useGpu = accel)
+                    RtmwEngine(file, kpts = spec.numKeypoints, useGpu = accel)
                 } else {
                     InstantHmrEngine(file, useNnapi = accel)
                 }
@@ -439,39 +439,56 @@ class MainActivity : AppCompatActivity() {
 
         worker.execute {
             val retriever = MediaMetadataRetriever()
+            val frames = ArrayList<Bitmap>(48)
             try {
+                val engInit = engine ?: return@execute
                 if (file != null) retriever.setDataSource(file.absolutePath)
                 else if (uri != null) retriever.setDataSource(this, uri)
                 else return@execute
 
                 val durMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                    ?.toLongOrNull() ?: 10_000L
-                val stepUs = 100_000L // 10 fps frame stepping across the clip
-                var posUs = 0L
-                setStatus("Running live inference on $label (${durMs / 1000}s)...")
+                    ?.toLongOrNull() ?: 6_000L
+                val maxSampleMs = minOf(durMs, 6_000L)
+                val numFrames = 45
+                val stepUs = (maxSampleMs * 1000L) / numFrames
+                setStatus("Pre-decoding $numFrames frames from $label for true-FPS test...")
 
+                for (i in 0 until numFrames) {
+                    if (!videoRunning.get()) break
+                    val raw = retriever.getFrameAtTime(i * stepUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                    if (raw != null) {
+                        val crop = centerCrop(raw, engInit.inputW, engInit.inputH)
+                        if (crop !== raw) raw.recycle()
+                        frames.add(crop)
+                    }
+                }
+                try { retriever.release() } catch (_: Throwable) {}
+
+                if (frames.isEmpty()) {
+                    setStatus("Could not decode frames from $label")
+                    return@execute
+                }
+
+                setStatus("Looping ${frames.size} decoded frames at TRUE model FPS...")
+                var idx = 0
                 while (videoRunning.get()) {
                     val eng = engine ?: break
-                    val frame = retriever.getFrameAtTime(posUs, MediaMetadataRetriever.OPTION_CLOSEST)
-                    if (frame != null) {
-                        val crop = centerCrop(frame, eng.inputW, eng.inputH)
-                        if (crop !== frame) frame.recycle()
-                        val res = eng.infer(crop)
-                        val now = System.nanoTime()
-                        if (lastFrameTs > 0L) {
-                            val instFps = 1_000_000_000f / maxOf(now - lastFrameTs, 1L)
-                            smoothFps = if (smoothFps == 0f) instFps else (smoothFps * 0.8f + instFps * 0.2f)
-                        }
-                        lastFrameTs = now
-                        overlayView.update(crop, res, smoothFps, label)
+                    val crop = frames[idx]
+                    val res = eng.infer(crop)
+                    val now = System.nanoTime()
+                    if (lastFrameTs > 0L) {
+                        val instFps = 1_000_000_000f / maxOf(now - lastFrameTs, 1L)
+                        smoothFps = if (smoothFps == 0f) instFps else (smoothFps * 0.8f + instFps * 0.2f)
                     }
-                    posUs += stepUs
-                    if (posUs >= durMs * 1000L) posUs = 0L
+                    lastFrameTs = now
+                    overlayView.update(crop, res, smoothFps, label)
+                    idx = (idx + 1) % frames.size
                 }
             } catch (e: Throwable) {
                 setStatus("Video test error: ${e.message}")
             } finally {
                 try { retriever.release() } catch (_: Throwable) {}
+                frames.forEach { if (!it.isRecycled) it.recycle() }
                 runOnUiThread { btnSampleVideo.text = "Sample Video" }
             }
         }

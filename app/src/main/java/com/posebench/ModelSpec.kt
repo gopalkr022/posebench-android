@@ -12,35 +12,49 @@ enum class PoseModelSpec(
     val approxSizeMb: Int,
     val inputW: Int,
     val inputH: Int,
+    val numKeypoints: Int,
     val isLiteRt: Boolean,
     val defaultBackend: String
 ) {
+    RTMPOSE_S_GPU(
+        displayName = "RTMPose-s Fast Body (LiteRT, 11 MB, 17 kpts)",
+        fileName = "rtmpose_s_fp16.tflite",
+        downloadUrl = "https://huggingface.co/litert-community/RTMPose-s-LiteRT/resolve/main/rtmpose_s_fp16.tflite",
+        approxSizeMb = 11,
+        inputW = 192,
+        inputH = 256,
+        numKeypoints = 17,
+        isLiteRt = true,
+        defaultBackend = "GPU"
+    ),
     RTMW_M_GPU(
-        displayName = "RTMW-m Whole-Body (LiteRT, 133 kpts)",
+        displayName = "RTMW-m Whole-Body (LiteRT, 66 MB, 133 kpts)",
         fileName = "rtmw_fp16.tflite",
         downloadUrl = "https://huggingface.co/litert-community/RTMW-m-WholeBody-LiteRT/resolve/main/rtmw_fp16.tflite",
         approxSizeMb = 66,
         inputW = 192,
         inputH = 256,
+        numKeypoints = 133,
         isLiteRt = true,
         defaultBackend = "GPU"
     ),
     INSTANTHMR_NANO(
-        displayName = "InstantHMR Nano 3D (ONNX, 70 kpts + MHR)",
+        displayName = "InstantHMR Nano 3D (ONNX, 41 MB, 70 kpts + MHR)",
         fileName = "instanthmr-nano.onnx",
         downloadUrl = "https://huggingface.co/momolesang/InstantHMR/resolve/main/instanthmr-nano.onnx",
         approxSizeMb = 41,
         inputW = 288,
         inputH = 288,
+        numKeypoints = 70,
         isLiteRt = false,
         defaultBackend = "CPU"
     )
 }
 
 object SampleMedia {
-    const val VIDEO_FILENAME = "sample_person_motion.mp4"
+    const val VIDEO_FILENAME = "sample_dance_pose_v2.mp4"
     const val VIDEO_URL =
-        "https://raw.githubusercontent.com/intel-iot-devkit/sample-videos/master/one-by-one-person-detection.mp4"
+        "https://raw.githubusercontent.com/spmallick/learnopencv/master/OpenPose/sample_video.mp4"
 
     fun downloadWithProgress(
         urlStr: String,
